@@ -1,0 +1,21 @@
+{
+  "name": "worktrace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WorkTrace Lite — 关键帧驱动的工作流生成器",
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter @worktrace/server dev\" \"pnpm --filter @worktrace/web dev\"",
+    "build": "pnpm --filter @worktrace/shared build && pnpm --filter @worktrace/server build && pnpm --filter @worktrace/web build",
+    "build:shared": "pnpm --filter @worktrace/shared build",
+    "dev:server": "pnpm --filter @worktrace/server dev",
+    "dev:web": "pnpm --filter @worktrace/web dev"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=18.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

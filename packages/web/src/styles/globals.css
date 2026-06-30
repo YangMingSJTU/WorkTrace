@@ -1,0 +1,149 @@
+/* ==========================================================================
+   WorkTrace Lite – Global CSS Custom Properties & Resets
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   Light theme (default)
+   -------------------------------------------------------------------------- */
+:root,
+[data-theme='light'] {
+  /* Backgrounds */
+  --bg: #ffffff;
+  --surface-1: #fafafa;
+  --surface-2: #f4f4f5;
+
+  /* Ink / foreground */
+  --ink-1: #18181b;
+  --ink-2: #3f3f46;
+  --ink-3: #71717a;
+  --ink-4: #a1a1aa;
+
+  /* Borders */
+  --border-subtle: #f0f0f1;
+  --border-default: #e4e4e7;
+
+  /* Accent */
+  --accent: #c8442a;
+  --accent-hover: #a73821;
+
+  /* Semantic */
+  --success: #2f9461;
+  --warning: #b97119;
+  --danger: #d4452a;
+
+  /* Typography */
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, 'Noto Sans',
+    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+    'Noto Color Emoji';
+  --font-mono: 'SF Mono', 'Cascadia Code', 'Fira Code', Consolas,
+    'Liberation Mono', Menlo, monospace;
+
+  /* Transitions */
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --t-snap: 100ms var(--ease);
+  --t-swift: 180ms var(--ease);
+  --t-soft: 300ms var(--ease);
+
+  color-scheme: light;
+}
+
+/* --------------------------------------------------------------------------
+   Dark theme
+   -------------------------------------------------------------------------- */
+[data-theme='dark'] {
+  /* Backgrounds */
+  --bg: #131316;
+  --surface-1: #1a1a1d;
+  --surface-2: #232327;
+
+  /* Ink / foreground */
+  --ink-1: #f4f4f5;
+  --ink-2: #d4d4d8;
+  --ink-3: #a1a1aa;
+  --ink-4: #71717a;
+
+  /* Borders */
+  --border-subtle: #24242a;
+  --border-default: #2e2e34;
+
+  /* Accent */
+  --accent: #e26648;
+  --accent-hover: #ec7a5e;
+
+  /* Semantic */
+  --success: #3aaf78;
+  --warning: #e0a050;
+  --danger: #e87764;
+
+  color-scheme: dark;
+}
+
+/* --------------------------------------------------------------------------
+   Box-sizing reset
+   -------------------------------------------------------------------------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* --------------------------------------------------------------------------
+   Selection
+   -------------------------------------------------------------------------- */
+::selection {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Focus-visible outline
+   -------------------------------------------------------------------------- */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --------------------------------------------------------------------------
+   Scrollbar styling
+   -------------------------------------------------------------------------- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ink-4);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-3);
+}
+
+/* Firefox */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-4) transparent;
+}
+
+/* --------------------------------------------------------------------------
+   Body & root
+   -------------------------------------------------------------------------- */
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  background: var(--bg);
+  color: var(--ink-1);
+  overflow: hidden;
+}
+
+#root {
+  min-height: 100vh;
+}
