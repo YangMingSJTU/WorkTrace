@@ -14,7 +14,7 @@ const configSchema = z.object({
   port: z.coerce.number().int().min(1).max(65535).default(3000),
   host: z.string().default('localhost'),
   dataDir: z.string().default(path.resolve(__dirname, '..', '..', '..', 'data')),
-  defaultLlmProvider: z.enum(['openai', 'anthropic']).default('anthropic'),
+  defaultLlmProvider: z.enum(['openai', 'anthropic', 'codex']).default('anthropic'),
   openaiApiKey: z.string().optional(),
   anthropicApiKey: z.string().optional(),
 });

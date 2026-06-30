@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Modal, Form, Input, Select } from 'antd';
+import { Alert, Modal, Form, Input, Select } from 'antd';
 import { useTranslation } from 'react-i18next';
-import type { LLMProviderConfig, ProviderType, LLMModel } from '@worktrace/shared';
+import type {
+  CreateProviderInput,
+  LLMProviderConfig,
+  LLMModel,
+  ProbeProviderInput,
+  ProviderCliStatus,
+  ProviderType,
+  UpdateProviderInput,
+} from '@worktrace/shared';
 import { useSettingsStore } from '../../stores/settings.store';
 import ModelProbeBanner, { type ProbeStatus } from './ModelProbeBanner';
 
@@ -14,11 +22,13 @@ interface ProviderEditModalProps {
 const DEFAULT_URLS: Record<ProviderType, string> = {
   anthropic: 'https://api.anthropic.com',
   openai: 'https://api.openai.com/v1',
+  codex: '',
 };
 
 const DEFAULT_MODELS: Record<ProviderType, string> = {
   anthropic: 'claude-sonnet-4-20250514',
   openai: 'gpt-4o',
+  codex: '',
 };
 
 export default function ProviderEditModal({
@@ -30,26 +40,31 @@ export default function ProviderEditModal({
   const [form] = Form.useForm();
   const isEdit = provider !== null;
 
-  const { addProvider, updateProvider, probeModels, fetchSettings } =
+  const { addProvider, updateProvider, probeProviderConfig, fetchSettings } =
     useSettingsStore();
 
   const [saving, setSaving] = useState(false);
   const [probeStatus, setProbeStatus] = useState<ProbeStatus>('idle');
   const [probeError, setProbeError] = useState('');
   const [probedModels, setProbedModels] = useState<LLMModel[]>([]);
+  const [cliStatus, setCliStatus] = useState<ProviderCliStatus>('unknown');
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const selectedType = Form.useWatch('type', form) as ProviderType | undefined;
+  const isCodex = selectedType === 'codex';
 
   // Reset form when modal opens
   useEffect(() => {
     if (open) {
+      form.resetFields();
       setProbeStatus('idle');
       setProbeError('');
+      setCliStatus(provider?.type === 'codex' ? provider.cliStatus ?? 'unknown' : 'unknown');
       if (provider) {
         form.setFieldsValue({
           name: provider.name,
           type: provider.type,
-          baseUrl: provider.baseUrl,
-          apiKey: provider.apiKey,
+          baseUrl: provider.type === 'codex' ? '' : provider.baseUrl,
+          apiKey: '',
           defaultModel: provider.defaultModel,
         });
         setProbedModels(provider.models ?? []);
@@ -66,55 +81,42 @@ export default function ProviderEditModal({
     }
   }, [open, provider, form]);
 
-  // Auto-probe when type/baseUrl/apiKey change
+  // Probe transient provider config without saving it.
   const triggerProbe = useCallback(async () => {
     const values = form.getFieldsValue();
-    const { type, baseUrl, apiKey, name } = values;
-    if (!type || !baseUrl || !apiKey) return;
+    const type = values.type as ProviderType | undefined;
+    if (!type) return;
 
-    // First save the provider so the backend can use the credentials for probing
-    const providerName = isEdit ? provider!.name : name;
-    if (!providerName) return;
+    let payload: ProbeProviderInput;
+    if (type === 'codex') {
+      payload = {
+        type: 'codex',
+        defaultModel: values.defaultModel || '',
+      };
+    } else {
+      const baseUrl = values.baseUrl?.trim();
+      const apiKey = values.apiKey?.trim();
+      if (!baseUrl || !apiKey) return;
+      payload = {
+        type,
+        baseUrl,
+        apiKey,
+        defaultModel: values.defaultModel || DEFAULT_MODELS[type],
+      };
+    }
 
     setProbeStatus('pending');
     setProbeError('');
 
     try {
-      // Ensure the provider exists on the backend with current credentials
-      if (isEdit) {
-        await updateProvider(providerName, {
-          type,
-          baseUrl,
-          apiKey,
-          defaultModel: values.defaultModel,
-        });
-      } else {
-        try {
-          await addProvider({
-            name: providerName,
-            type,
-            baseUrl,
-            apiKey,
-            defaultModel: values.defaultModel || DEFAULT_MODELS[type as ProviderType],
-          });
-        } catch {
-          // Provider may already exist from a previous attempt — try updating instead
-          await updateProvider(providerName, {
-            type,
-            baseUrl,
-            apiKey,
-            defaultModel: values.defaultModel,
-          });
-        }
-      }
-
-      const result = await probeModels(providerName);
+      const result = await probeProviderConfig(payload);
       if (result.error) {
         setProbeStatus('error');
         setProbeError(result.error);
       } else {
         const models = result.models ?? [];
         setProbedModels(models);
+        setCliStatus(result.cliStatus ?? 'unknown');
         setProbeStatus('ok');
 
         // Auto-select model if current is not in list
@@ -127,7 +129,7 @@ export default function ProviderEditModal({
       setProbeStatus('error');
       setProbeError(err?.response?.data?.message || err.message || String(err));
     }
-  }, [form, isEdit, provider, addProvider, updateProvider, probeModels]);
+  }, [form, probeProviderConfig]);
 
   const debouncedProbe = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -147,7 +149,12 @@ export default function ProviderEditModal({
     form.setFieldsValue({
       baseUrl: DEFAULT_URLS[type],
       defaultModel: DEFAULT_MODELS[type],
+      apiKey: '',
     });
+    setProbedModels([]);
+    setProbeStatus('idle');
+    setProbeError('');
+    setCliStatus('unknown');
     debouncedProbe();
   };
 
@@ -155,32 +162,14 @@ export default function ProviderEditModal({
     try {
       const values = await form.validateFields();
       setSaving(true);
+      const type = values.type as ProviderType;
 
       if (isEdit) {
-        await updateProvider(provider!.name, {
-          type: values.type,
-          baseUrl: values.baseUrl,
-          apiKey: values.apiKey,
-          defaultModel: values.defaultModel,
-        });
+        const update: UpdateProviderInput = buildUpdatePayload(type, values);
+        await updateProvider(provider!.name, update);
       } else {
-        try {
-          await addProvider({
-            name: values.name,
-            type: values.type,
-            baseUrl: values.baseUrl,
-            apiKey: values.apiKey,
-            defaultModel: values.defaultModel,
-          });
-        } catch {
-          // May already exist from probe; just update
-          await updateProvider(values.name, {
-            type: values.type,
-            baseUrl: values.baseUrl,
-            apiKey: values.apiKey,
-            defaultModel: values.defaultModel,
-          });
-        }
+        const create: CreateProviderInput = buildCreatePayload(type, values);
+        await addProvider(create);
       }
 
       await fetchSettings();
@@ -230,30 +219,46 @@ export default function ProviderEditModal({
             <Select.Option value="openai">
               {t('settings.openaiCompatible')}
             </Select.Option>
+            <Select.Option value="codex">
+              {t('settings.codexLocalAccount')}
+            </Select.Option>
           </Select>
         </Form.Item>
 
-        <Form.Item
-          name="baseUrl"
-          label={t('settings.baseUrl')}
-          rules={[{ required: true }]}
-        >
-          <Input
-            placeholder="https://..."
-            onChange={() => debouncedProbe()}
+        {isCodex ? (
+          <Alert
+            type={cliStatus === 'unavailable' ? 'warning' : 'info'}
+            showIcon
+            message={t('settings.codexCliTitle')}
+            description={t('settings.codexCliHint')}
+            style={{ marginBottom: 16 }}
           />
-        </Form.Item>
+        ) : (
+          <>
+            <Form.Item
+              name="baseUrl"
+              label={t('settings.baseUrl')}
+              rules={[{ required: true }]}
+            >
+              <Input
+                placeholder="https://..."
+                onChange={() => debouncedProbe()}
+              />
+            </Form.Item>
 
-        <Form.Item
-          name="apiKey"
-          label={t('settings.apiKey')}
-          rules={[{ required: true }]}
-        >
-          <Input.Password
-            placeholder="sk-..."
-            onChange={() => debouncedProbe()}
-          />
-        </Form.Item>
+            <Form.Item
+              name="apiKey"
+              label={t('settings.apiKey')}
+              rules={[{ required: !isEdit }]}
+              extra={isEdit ? t('settings.leaveBlankKeepKey') : undefined}
+            >
+              <Input.Password
+                placeholder={isEdit ? t('settings.leaveBlankKeepKey') : 'sk-...'}
+                onChange={() => debouncedProbe()}
+              />
+            </Form.Item>
+          </>
+        )}
 
         <ModelProbeBanner
           status={probeStatus}
@@ -265,7 +270,8 @@ export default function ProviderEditModal({
           name="defaultModel"
           label={t('settings.defaultModel')}
           style={{ marginTop: 16 }}
-          rules={[{ required: true }]}
+          rules={[{ required: !isCodex }]}
+          extra={isCodex ? t('settings.codexDefaultModelHint') : undefined}
         >
           {modelOptions.length > 0 ? (
             <Select
@@ -274,10 +280,64 @@ export default function ProviderEditModal({
               placeholder={t('settings.defaultModel')}
             />
           ) : (
-            <Input placeholder="e.g. gpt-4o" />
+            <Input
+              placeholder={isCodex ? t('settings.codexDefaultModelPlaceholder') : 'e.g. gpt-4o'}
+              onChange={() => debouncedProbe()}
+            />
           )}
         </Form.Item>
       </Form>
     </Modal>
   );
+}
+
+function buildCreatePayload(
+  type: ProviderType,
+  values: Record<string, string>,
+): CreateProviderInput {
+  if (type === 'codex') {
+    return {
+      name: values.name,
+      type: 'codex',
+      defaultModel: values.defaultModel || '',
+    };
+  }
+
+  return {
+    name: values.name,
+    type,
+    baseUrl: values.baseUrl,
+    apiKey: values.apiKey,
+    defaultModel: values.defaultModel || DEFAULT_MODELS[type],
+  };
+}
+
+function buildUpdatePayload(
+  type: ProviderType,
+  values: Record<string, string>,
+): UpdateProviderInput {
+  if (type === 'codex') {
+    return {
+      type: 'codex',
+      defaultModel: values.defaultModel || '',
+    };
+  }
+
+  const update: {
+    type: 'anthropic' | 'openai';
+    baseUrl: string;
+    defaultModel: string;
+    apiKey?: string;
+  } = {
+    type,
+    baseUrl: values.baseUrl,
+    defaultModel: values.defaultModel || DEFAULT_MODELS[type],
+  };
+
+  const apiKey = values.apiKey?.trim();
+  if (apiKey) {
+    update.apiKey = apiKey;
+  }
+
+  return update satisfies UpdateProviderInput;
 }

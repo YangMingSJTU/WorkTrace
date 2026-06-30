@@ -40,8 +40,16 @@ export type {
 
 export type {
   LLMModel,
+  ApiProviderConfig,
+  ApiProviderType,
+  CodexProviderConfig,
+  CreateProviderInput,
   ProviderType,
+  ProviderCliStatus,
   LLMProviderConfig,
+  ProbeProviderInput,
+  ProbeProviderResult,
+  UpdateProviderInput,
   AppSettings,
 } from './types/settings.js';
 
@@ -66,9 +74,12 @@ export {
 } from './schemas/workflow.schema.js';
 
 export {
+  apiProviderConfigSchema,
+  codexProviderConfigSchema,
   providerConfigSchema,
   appSettingsSchema,
   createProviderSchema,
+  probeProviderSchema,
   updateProviderSchema,
 } from './schemas/settings.schema.js';
 

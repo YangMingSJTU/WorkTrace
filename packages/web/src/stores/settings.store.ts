@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import type { AppSettings, LLMProviderConfig, LLMModel } from '@worktrace/shared';
+import type {
+  AppSettings,
+  CreateProviderInput,
+  LLMProviderConfig,
+  ProbeProviderInput,
+  ProbeProviderResult,
+  UpdateProviderInput,
+} from '@worktrace/shared';
 import * as settingsApi from '../api/settings';
 
 interface SettingsState {
@@ -9,18 +16,19 @@ interface SettingsState {
 
   fetchSettings: () => Promise<void>;
   updateSettings: (data: Partial<AppSettings>) => Promise<void>;
-  addProvider: (
-    config: Omit<LLMProviderConfig, 'models' | 'modelsRefreshedAt'>,
-  ) => Promise<void>;
+  addProvider: (config: CreateProviderInput) => Promise<void>;
   updateProvider: (
     name: string,
-    data: Partial<LLMProviderConfig>,
+    data: UpdateProviderInput,
   ) => Promise<void>;
   deleteProvider: (name: string) => Promise<void>;
   setDefaultProvider: (name: string) => Promise<void>;
   probeModels: (
     name: string,
-  ) => Promise<{ models: LLMModel[]; error?: string }>;
+  ) => Promise<ProbeProviderResult>;
+  probeProviderConfig: (
+    config: ProbeProviderInput,
+  ) => Promise<ProbeProviderResult>;
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -104,7 +112,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
 
   probeModels: async (name) => {
     const { data } = await settingsApi.probeModels(name);
-    if (data.models && data.models.length > 0) {
+    if (data.models) {
       set((state) => {
         if (!state.settings) return state;
         return {
@@ -116,6 +124,9 @@ export const useSettingsStore = create<SettingsState>((set) => ({
                     ...p,
                     models: data.models,
                     modelsRefreshedAt: new Date().toISOString(),
+                    ...(p.type === 'codex'
+                      ? { cliStatus: data.cliStatus ?? p.cliStatus }
+                      : {}),
                   }
                 : p,
             ),
@@ -123,6 +134,11 @@ export const useSettingsStore = create<SettingsState>((set) => ({
         };
       });
     }
+    return data;
+  },
+
+  probeProviderConfig: async (config) => {
+    const { data } = await settingsApi.probeProviderConfig(config);
     return data;
   },
 }));

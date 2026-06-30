@@ -1,6 +1,7 @@
 import type { ILLMProvider, LLMProviderConfig } from '@worktrace/shared';
-import { AnthropicProvider } from './anthropic.js';
-import { OpenAIProvider } from './openai.js';
+import { AnthropicProvider } from './api/anthropic.js';
+import { OpenAIProvider } from './api/openai.js';
+import { CodexProvider } from './codex/provider.js';
 import { SettingsService } from '../settings.js';
 
 const settingsService = new SettingsService();
@@ -19,6 +20,8 @@ export function createProvider(config: LLMProviderConfig): ILLMProvider {
         config.baseUrl,
         config.defaultModel,
       );
+    case 'codex':
+      return new CodexProvider(config.defaultModel || undefined);
     default:
       throw new Error(
         `Unsupported LLM provider type: ${(config as LLMProviderConfig).type}`,

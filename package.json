@@ -8,10 +8,12 @@
     "build": "pnpm --filter @worktrace/shared build && pnpm --filter @worktrace/server build && pnpm --filter @worktrace/web build",
     "build:shared": "pnpm --filter @worktrace/shared build",
     "dev:server": "pnpm --filter @worktrace/server dev",
-    "dev:web": "pnpm --filter @worktrace/web dev"
+    "dev:web": "pnpm --filter @worktrace/web dev",
+    "test": "node --import tsx --test \"packages/**/*.test.ts\""
   },
   "devDependencies": {
     "concurrently": "^9.1.0",
+    "tsx": "^4.19.0",
     "typescript": "^5.7.0"
   },
   "engines": {

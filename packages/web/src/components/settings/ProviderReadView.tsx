@@ -14,7 +14,9 @@ function maskApiKey(key: string): string {
 }
 
 function formatProtocol(type: string): string {
-  return type === 'anthropic' ? 'Anthropic Messages' : 'OpenAI Compatible';
+  if (type === 'anthropic') return 'Anthropic Messages';
+  if (type === 'codex') return 'Codex Local Account';
+  return 'OpenAI Compatible';
 }
 
 export default function ProviderReadView({ provider }: ProviderReadViewProps) {
@@ -26,18 +28,29 @@ export default function ProviderReadView({ provider }: ProviderReadViewProps) {
       value: formatProtocol(provider.type),
       mono: true,
     },
-    {
-      label: t('settings.baseUrl'),
-      value: provider.baseUrl,
-      mono: true,
-    },
-    {
-      label: t('settings.apiKey'),
-      value: maskApiKey(provider.apiKey),
-    },
+    ...(provider.type === 'codex'
+      ? [
+          {
+            label: t('settings.cliStatus'),
+            value: t(`settings.cliStatus_${provider.cliStatus ?? 'unknown'}`),
+          },
+        ]
+      : [
+          {
+            label: t('settings.baseUrl'),
+            value: provider.baseUrl,
+            mono: true,
+          },
+          {
+            label: t('settings.apiKey'),
+            value: maskApiKey(provider.apiKey),
+          },
+        ]),
     {
       label: t('settings.defaultModel'),
-      value: provider.defaultModel || '-',
+      value: provider.defaultModel || (
+        provider.type === 'codex' ? t('settings.codexCliDefaultModel') : '-'
+      ),
       mono: true,
     },
     {

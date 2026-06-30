@@ -1,11 +1,28 @@
-import type { LLMModel, ProviderType } from '@worktrace/shared';
+import type { LLMModel, ProbeProviderInput, ProbeProviderResult } from '@worktrace/shared';
+import { getCodexCliStatus } from './llm/codex/client.js';
 
 export class ModelProbeService {
-  async probeModels(config: {
-    type: ProviderType;
-    baseUrl: string;
-    apiKey: string;
-  }): Promise<LLMModel[]> {
+  async probeProvider(config: ProbeProviderInput): Promise<ProbeProviderResult> {
+    if (config.type === 'codex') {
+      const cliStatus = await getCodexCliStatus();
+      return {
+        cliStatus,
+        models: config.defaultModel
+          ? [{ id: config.defaultModel, label: config.defaultModel }]
+          : [],
+      };
+    }
+
+    const models = await this.probeApiModels(config);
+    return { models };
+  }
+
+  async probeModels(config: ProbeProviderInput): Promise<LLMModel[]> {
+    const result = await this.probeProvider(config);
+    return result.models;
+  }
+
+  private async probeApiModels(config: Extract<ProbeProviderInput, { type: 'anthropic' | 'openai' }>): Promise<LLMModel[]> {
     if (config.type === 'anthropic') {
       return this.probeAnthropic(config.baseUrl, config.apiKey);
     }

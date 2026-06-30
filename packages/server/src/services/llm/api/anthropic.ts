@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { ILLMProvider, LLMResponse } from '@worktrace/shared';
-import { classifyLLMError, detectImageMime } from '../../utils/llm-errors.js';
+import { classifyLLMError, detectImageMime } from '../../../utils/llm-errors.js';
+import { tryParseJSON } from '../json.js';
 
 export class AnthropicProvider implements ILLMProvider {
   readonly name = 'anthropic';
@@ -118,41 +119,4 @@ export class AnthropicProvider implements ILLMProvider {
       latency: Date.now() - start,
     };
   }
-}
-
-function tryParseJSON(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    // ignore
-  }
-
-  const fencedMatch = text.match(/```(?:json)?\s*\n?([\s\S]*?)```/);
-  if (fencedMatch) {
-    try {
-      return JSON.parse(fencedMatch[1].trim());
-    } catch {
-      // ignore
-    }
-  }
-
-  const braceMatch = text.match(/(\{[\s\S]*\})/);
-  if (braceMatch) {
-    try {
-      return JSON.parse(braceMatch[1]);
-    } catch {
-      // ignore
-    }
-  }
-
-  const bracketMatch = text.match(/(\[[\s\S]*\])/);
-  if (bracketMatch) {
-    try {
-      return JSON.parse(bracketMatch[1]);
-    } catch {
-      // ignore
-    }
-  }
-
-  return null;
 }

@@ -70,8 +70,11 @@ export default function ProviderList() {
     alignItems: 'center',
   });
 
-  const formatProtocol = (type: string) =>
-    type === 'anthropic' ? 'Anthropic' : 'OpenAI';
+  const formatProtocol = (type: string) => {
+    if (type === 'anthropic') return 'Anthropic';
+    if (type === 'codex') return 'Codex';
+    return 'OpenAI';
+  };
 
   return (
     <div>

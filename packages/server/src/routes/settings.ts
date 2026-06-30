@@ -2,9 +2,10 @@ import type { FastifyPluginAsync } from 'fastify';
 import {
   appSettingsSchema,
   createProviderSchema,
+  probeProviderSchema,
   updateProviderSchema,
 } from '@worktrace/shared';
-import type { LLMProviderConfig } from '@worktrace/shared';
+import type { LLMProviderConfig, ProviderCliStatus } from '@worktrace/shared';
 import { SettingsService } from '../services/settings.js';
 import { ModelProbeService } from '../services/model-probe.js';
 
@@ -45,7 +46,7 @@ const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     return reply.send(settingsService.getMaskedProviders(providers));
   });
 
-  // POST /api/v1/settings/providers — add provider, then auto-probe models
+  // POST /api/v1/settings/providers — add provider, then auto-probe metadata
   fastify.post('/api/v1/settings/providers', async (request, reply) => {
     const parsed = createProviderSchema.safeParse(request.body);
     if (!parsed.success) {
@@ -55,36 +56,47 @@ const settingsRoutes: FastifyPluginAsync = async (fastify) => {
       });
     }
 
-    const { name, type, baseUrl, apiKey, defaultModel } = parsed.data;
+    const input = parsed.data;
 
     // Check for duplicate name
-    const existing = await settingsService.getProvider(name);
+    const existing = await settingsService.getProvider(input.name);
     if (existing) {
       return reply.status(400).send({
         error: 'Validation failed',
-        details: [{ message: `Provider "${name}" already exists` }],
+        details: [{ message: `Provider "${input.name}" already exists` }],
       });
     }
 
-    // Auto-probe models
     let models: LLMProviderConfig['models'] = [];
     let modelsRefreshedAt: string | null = null;
+    let cliStatus: ProviderCliStatus | undefined;
     try {
-      models = await modelProbeService.probeModels({ type, baseUrl, apiKey });
+      const probeResult = await modelProbeService.probeProvider(input);
+      models = probeResult.models;
       modelsRefreshedAt = new Date().toISOString();
+      cliStatus = probeResult.cliStatus;
     } catch {
       // Non-fatal: provider is created even if probe fails
     }
 
-    const provider: LLMProviderConfig = {
-      name,
-      type,
-      baseUrl,
-      apiKey,
-      defaultModel,
-      models,
-      modelsRefreshedAt,
-    };
+    const provider: LLMProviderConfig = input.type === 'codex'
+      ? {
+          name: input.name,
+          type: 'codex',
+          defaultModel: input.defaultModel ?? '',
+          models,
+          modelsRefreshedAt,
+          cliStatus: cliStatus ?? 'unknown',
+        }
+      : {
+          name: input.name,
+          type: input.type,
+          baseUrl: input.baseUrl,
+          apiKey: input.apiKey,
+          defaultModel: input.defaultModel,
+          models,
+          modelsRefreshedAt,
+        };
 
     await settingsService.addProvider(provider);
 
@@ -111,7 +123,14 @@ const settingsRoutes: FastifyPluginAsync = async (fastify) => {
         });
       }
 
-      const updated = await settingsService.updateProvider(name, parsed.data);
+      let updated: LLMProviderConfig | undefined;
+      try {
+        updated = await settingsService.updateProvider(name, parsed.data);
+      } catch (err: unknown) {
+        return reply.status(400).send({
+          error: err instanceof Error ? err.message : 'Invalid provider update',
+        });
+      }
       if (!updated) {
         return reply.status(404).send({ error: 'Provider not found' });
       }
@@ -134,6 +153,25 @@ const settingsRoutes: FastifyPluginAsync = async (fastify) => {
     },
   );
 
+  // POST /api/v1/settings/providers/probe — probe a transient provider config without saving it
+  fastify.post('/api/v1/settings/providers/probe', async (request, reply) => {
+    const parsed = probeProviderSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({
+        error: 'Validation failed',
+        details: parsed.error.issues,
+      });
+    }
+
+    try {
+      const result = await modelProbeService.probeProvider(parsed.data);
+      return reply.send(result);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      return reply.send({ error: message, models: [] });
+    }
+  });
+
   // POST /api/v1/settings/providers/:name/probe — probe models for a provider
   fastify.post<{ Params: { name: string } }>(
     '/api/v1/settings/providers/:name/probe',
@@ -145,17 +183,23 @@ const settingsRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       try {
-        const models = await modelProbeService.probeModels({
-          type: provider.type,
-          baseUrl: provider.baseUrl,
-          apiKey: provider.apiKey,
-        });
+        const result = await modelProbeService.probeProvider(
+          provider.type === 'codex'
+            ? { type: 'codex', defaultModel: provider.defaultModel }
+            : {
+                type: provider.type,
+                baseUrl: provider.baseUrl,
+                apiKey: provider.apiKey,
+                defaultModel: provider.defaultModel,
+              },
+        );
         const now = new Date().toISOString();
         await settingsService.updateProvider(name, {
-          models,
+          models: result.models,
           modelsRefreshedAt: now,
+          ...(provider.type === 'codex' ? { cliStatus: result.cliStatus } : {}),
         });
-        return reply.send({ models });
+        return reply.send(result);
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : 'Unknown error';
         return reply.send({ error: message, models: [] });

@@ -1,6 +1,12 @@
 import fs from 'fs/promises';
 import path from 'path';
-import type { AppSettings, LLMProviderConfig } from '@worktrace/shared';
+import type {
+  ApiProviderConfig,
+  AppSettings,
+  CodexProviderConfig,
+  LLMProviderConfig,
+  UpdateProviderInput,
+} from '@worktrace/shared';
 import { config } from '../config.js';
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -56,13 +62,16 @@ export class SettingsService {
 
   async updateProvider(
     name: string,
-    updates: Partial<Omit<LLMProviderConfig, 'name'>>,
+    updates: UpdateProviderInput,
   ): Promise<LLMProviderConfig | undefined> {
     const settings = await this.getSettings();
     const index = settings.providers.findIndex((p) => p.name === name);
     if (index === -1) return undefined;
 
-    settings.providers[index] = { ...settings.providers[index], ...updates };
+    settings.providers[index] = this.mergeProviderUpdates(
+      settings.providers[index],
+      updates,
+    );
     await this.saveSettings(settings);
     return settings.providers[index];
   }
@@ -97,14 +106,86 @@ export class SettingsService {
   }
 
   getMaskedProviders(providers: LLMProviderConfig[]): LLMProviderConfig[] {
-    return providers.map((p) => ({
-      ...p,
-      apiKey: this.maskApiKey(p.apiKey),
-    }));
+    return providers.map((p) => {
+      if (p.type === 'codex') return { ...p };
+      return {
+        ...p,
+        apiKey: this.maskApiKey(p.apiKey),
+      };
+    });
   }
 
   private maskApiKey(key: string): string {
     if (key.length <= 8) return '****';
     return key.slice(0, 4) + '...' + key.slice(-4);
   }
+
+  private mergeProviderUpdates(
+    current: LLMProviderConfig,
+    updates: UpdateProviderInput,
+  ): LLMProviderConfig {
+    const targetType = updates.type ?? current.type;
+
+    if (targetType === 'codex') {
+      return {
+        name: current.name,
+        type: 'codex',
+        defaultModel: updates.defaultModel ?? current.defaultModel ?? '',
+        models: 'models' in updates && updates.models
+          ? updates.models
+          : current.type === 'codex'
+            ? current.models
+            : [],
+        modelsRefreshedAt: 'modelsRefreshedAt' in updates
+          ? updates.modelsRefreshedAt ?? null
+          : current.type === 'codex'
+            ? current.modelsRefreshedAt
+            : null,
+        cliStatus: 'cliStatus' in updates
+          ? updates.cliStatus
+          : current.type === 'codex'
+            ? current.cliStatus
+            : 'unknown',
+      } satisfies CodexProviderConfig;
+    }
+
+    const baseUrl = 'baseUrl' in updates && updates.baseUrl
+      ? updates.baseUrl
+      : current.type !== 'codex'
+        ? current.baseUrl
+        : undefined;
+    const currentApiKey = current.type !== 'codex' ? current.apiKey : undefined;
+    const updateApiKey = 'apiKey' in updates ? updates.apiKey : undefined;
+    const apiKey = shouldKeepExistingApiKey(updateApiKey)
+      ? currentApiKey
+      : updateApiKey ?? currentApiKey;
+
+    if (!baseUrl || !apiKey) {
+      throw new Error('API provider updates require baseUrl and apiKey');
+    }
+
+    return {
+      name: current.name,
+      type: targetType,
+      baseUrl,
+      apiKey,
+      defaultModel: updates.defaultModel ?? current.defaultModel,
+      models: 'models' in updates && updates.models
+        ? updates.models
+        : current.type !== 'codex'
+          ? current.models
+          : [],
+      modelsRefreshedAt: 'modelsRefreshedAt' in updates
+        ? updates.modelsRefreshedAt ?? null
+        : current.type !== 'codex'
+          ? current.modelsRefreshedAt
+          : null,
+    } satisfies ApiProviderConfig;
+  }
+}
+
+function shouldKeepExistingApiKey(value: string | undefined): boolean {
+  if (value === undefined) return true;
+  const trimmed = value.trim();
+  return trimmed === '' || trimmed === '****' || trimmed.includes('...');
 }

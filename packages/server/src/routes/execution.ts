@@ -1,6 +1,5 @@
 import type { FastifyPluginAsync } from 'fastify';
 import { storage } from '../app.js';
-import { getDefaultProvider } from '../services/llm/factory.js';
 import {
   executeWorkflow,
   getExecutionProgress,
@@ -8,6 +7,9 @@ import {
 } from '../services/computer-use/executor.js';
 import type { ExecutionMode } from '../services/computer-use/executor.js';
 import { listWindows } from '../services/computer-use/window-manager.js';
+import { SettingsService } from '../services/settings.js';
+
+const settingsService = new SettingsService();
 
 const executionRoutes: FastifyPluginAsync = async (fastify) => {
   // POST /api/v1/projects/:id/execute — start workflow execution
@@ -26,11 +28,26 @@ const executionRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.status(404).send({ error: 'Workflow not found. Please generate a workflow first.' });
       }
 
-      try {
-        await getDefaultProvider();
-      } catch {
+      const defaultProvider = await settingsService.getDefaultProviderConfig();
+      if (!defaultProvider) {
         return reply.status(400).send({
           error: 'No LLM provider configured. Please add one in Settings.',
+        });
+      }
+
+      if (defaultProvider.type === 'codex') {
+        return reply.status(400).send({
+          error: 'The current default provider is Codex local account. It supports analysis, generation, and evaluation, but does not provide computer-use execution.',
+        });
+      }
+
+      const providers = await settingsService.getProviders();
+      const hasAnthropicExecutionProvider = providers.some(
+        (provider) => provider.type === 'anthropic',
+      );
+      if (!hasAnthropicExecutionProvider) {
+        return reply.status(400).send({
+          error: 'Workflow execution requires an Anthropic provider because the current execution engine uses Anthropic computer-use tooling.',
         });
       }
 

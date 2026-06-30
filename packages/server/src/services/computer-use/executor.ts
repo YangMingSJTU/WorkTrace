@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import Anthropic from '@anthropic-ai/sdk';
+import type { ApiProviderConfig } from '@worktrace/shared';
 import { executeAction } from './action-executor.js';
 import { executeVirtualAction } from './virtual-action-executor.js';
 import { captureScreen, captureThumbnail, captureForApi } from './screenshot.js';
@@ -210,7 +211,7 @@ export function stopExecution(): void {
 
 async function getAnthropicClient(): Promise<{ client: Anthropic; model: string }> {
   const providers = await settingsService.getProviders();
-  const anthropicProvider = providers.find((p) => p.type === 'anthropic');
+  const anthropicProvider = providers.find(isAnthropicProvider);
   if (!anthropicProvider) {
     throw new Error('No Anthropic provider configured. Please add one in Settings.');
   }
@@ -220,6 +221,14 @@ async function getAnthropicClient(): Promise<{ client: Anthropic; model: string 
     timeout: 180_000,
   });
   return { client, model: anthropicProvider.defaultModel || FALLBACK_MODEL };
+}
+
+function isAnthropicProvider(provider: unknown): provider is ApiProviderConfig & { type: 'anthropic' } {
+  return (
+    typeof provider === 'object' &&
+    provider !== null &&
+    (provider as { type?: unknown }).type === 'anthropic'
+  );
 }
 
 // ── System prompt ───────────────────────────────────────────────────
